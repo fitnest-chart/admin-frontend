@@ -33,6 +33,7 @@ spec:
             - name: {{ $key }}
               value: {{ $value | quote }}
             {{- end }}
+            {{- if not .Values.keyVault.enabled }}
             - name: VAULT_ROLE_ID
               valueFrom:
                 secretKeyRef:
@@ -43,14 +44,18 @@ spec:
                 secretKeyRef:
                   name: vault-approle-secret
                   key: secret-id
+            {{- end }}
             - name: NODE_TLS_REJECT_UNAUTHORIZED
               value: "0"
+            {{- if not .Values.keyVault.enabled }}
             - name: VAULT_ADDR
               value: "http://vault-dev.fitnest-development.svc.cluster.local:8200"
             - name: VAULT_SECRET_PATH
               value: "admin-frontend/development"
+            {{- end }}
           {{- else }}
           env:
+            {{- if not .Values.keyVault.enabled }}
             - name: VAULT_ROLE_ID
               valueFrom:
                 secretKeyRef:
@@ -61,18 +66,28 @@ spec:
                 secretKeyRef:
                   name: vault-approle-secret
                   key: secret-id
+            {{- end }}
             - name: NODE_TLS_REJECT_UNAUTHORIZED
               value: "0"
+            {{- if not .Values.keyVault.enabled }}
             - name: VAULT_ADDR
               value: "http://vault-dev.fitnest-development.svc.cluster.local:8200"
             - name: VAULT_SECRET_PATH
               value: "admin-frontend/development"
+            {{- end }}
           {{- end }}
-          {{- if .Values.assetLinks.enabled }}
+          {{- if or .Values.assetLinks.enabled .Values.keyVault.enabled }}
           volumeMounts:
-            - name: assetlinks
+            {{- if .Values.keyVault.enabled }}
+            - name: secrets
+              mountPath: /mnt/secrets
+              readOnly: true
+            {{- end }}
+            {{- if .Values.assetLinks.enabled }}
+            - name: {{ ternary "secrets" "assetlinks" .Values.keyVault.enabled }}
               mountPath: /app/public/.well-known/assetlinks.json
               subPath: assetlinks.json
+            {{- end }}
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
@@ -100,9 +115,18 @@ spec:
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
-      {{- if .Values.assetLinks.enabled }}
+      {{- if or .Values.assetLinks.enabled .Values.keyVault.enabled }}
       volumes:
+        {{- if .Values.keyVault.enabled }}
+        - name: secrets
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: {{ include "app.fullname" . }}
+        {{- else }}
         - name: assetlinks
           secret:
             secretName: {{ .Values.assetLinks.secretName }}
+        {{- end }}
       {{- end }}
