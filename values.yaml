@@ -3,7 +3,7 @@
 replicaCount: 1
 image:
   repository: ghcr.io/fitnest-code/admin-frontend
-  tag: "production-2782572"
+  tag: "production-1f37113"
   pullPolicy: IfNotPresent
   imagePullSecrets:
     - name: ghcr-secret
